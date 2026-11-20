@@ -43,8 +43,10 @@ const urlIn = (restaurantId, file = "dish.jpg") =>
   check("signature endpoint answers with upload parameters", sig.status === 200 && s?.cloud_name === CLOUD && s.api_key && s.signature, JSON.stringify(sig.json));
   check("folder is chosen by the server and is the caller's own", s?.folder === `scan2dine/menu/${A.id}`);
 
+  check("uploads are shrunk to at most 1600px before storage", s?.transformation === "c_limit,w_1600,h_1600");
+
   // Cloudinary's rule: sort the params, join as key=value with &, append the secret, SHA-1.
-  const toSign = ["allowed_formats", "folder", "timestamp"].map((k) => `${k}=${s[k]}`).join("&");
+  const toSign = ["allowed_formats", "folder", "timestamp", "transformation"].map((k) => `${k}=${s[k]}`).join("&");
   const expected = crypto.createHash("sha1").update(toSign + SECRET).digest("hex");
   check("signature matches an independent calculation", s?.signature === expected, `${s?.signature} vs ${expected}`);
   check("secret is never returned", !JSON.stringify(sig.json).includes(SECRET));
@@ -63,7 +65,13 @@ const urlIn = (restaurantId, file = "dish.jpg") =>
   check("another restaurant's folder is rejected (400)", (await make(urlIn(B.id))).status === 400);
   check("a different Cloudinary account is rejected (400)", (await make(`https://res.cloudinary.com/someone-else/image/upload/v1/scan2dine/menu/${A.id}/x.jpg`)).status === 400);
   check("http (not https) is rejected (400)", (await make(urlIn(A.id).replace("https", "http"))).status === 400);
-
+  // Someone else's photo with the caller's folder name smuggled in later must not pass.
+  const ownFolder = `/scan2dine/menu/${A.id}/`;
+  check("own folder in the query string is rejected (400)", (await make(`${urlIn(B.id)}?x=${ownFolder}`)).status === 400);
+  check("own folder in the fragment is rejected (400)", (await make(`${urlIn(B.id)}#${ownFolder}`)).status === 400);
+  check("own folder as a trailing path is rejected (400)", (await make(`${urlIn(B.id)}${ownFolder}y.jpg`)).status === 400);
+  check("path traversal out of own folder is rejected (400)", (await make(urlIn(A.id, `../${B.id}/dish.jpg`))).status === 400);
+  check("non-image extension is rejected (400)", (await make(urlIn(A.id, "dish.svg"))).status === 400);
   const item = (await make(urlIn(A.id, "first.jpg"))).json.data;
   const upd = await call("PUT", `/api/menu/items/${item._id}`, { token: A.token, body: { image_url: urlIn(A.id, "second.jpg") } });
   check("photo can be replaced", upd.status === 200 && upd.json.data.image_url.endsWith("second.jpg"));
@@ -75,6 +83,18 @@ const urlIn = (restaurantId, file = "dish.jpg") =>
   const menu = (await call("GET", `/api/public/menu/${A.id}`)).json.data;
   check("customers receive the photo address", menu.items.some((i) => i.image_url && i.image_url.endsWith("third.jpg")));
   check("deleting an item with a photo succeeds even if cleanup fails", (await call("DELETE", `/api/menu/items/${item._id}`, { token: A.token })).status === 200);
+
+  // Helpers, tested directly (no server needed).
+  process.env.CLOUDINARY_CLOUD_NAME = CLOUD;
+  const { isTrustedImageUrl, publicIdFromUrl } = require("../utils/cloudinary");
+  const good = urlIn(A.id, "abc123.jpg");
+  check("helper: real upload URL is trusted", isTrustedImageUrl(good, A.id));
+  check("helper: non-string is not trusted", !isTrustedImageUrl({ toString: () => good }, A.id));
+  check("helper: public id from a plain URL", publicIdFromUrl(good) === `scan2dine/menu/${A.id}/abc123`);
+  check("helper: public id ignores the query string", publicIdFromUrl(`${good}?v=1.2`) === `scan2dine/menu/${A.id}/abc123`);
+  check("helper: public id takes the real folder, not a smuggled one",
+    publicIdFromUrl(`${urlIn(B.id, "x.jpg")}?q=/scan2dine/menu/${A.id}/y.jpg`) === `scan2dine/menu/${B.id}/x`);
+  check("helper: URL without an extension gives no public id", publicIdFromUrl(good.replace(".jpg", "")) === null);
 
   console.log(`\n${pass} passed, ${failN} failed`);
   process.exit(failN ? 1 : 0);

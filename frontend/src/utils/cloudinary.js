@@ -23,7 +23,10 @@ export async function uploadPhoto(file) {
 
   const body = new FormData();
   body.append('file', file);
-  ['api_key', 'timestamp', 'signature', 'folder', 'allowed_formats'].forEach((key) => body.append(key, signed[key]));
+  // Send back every signed field exactly as the server issued it (cloud_name only builds the URL).
+  Object.entries(signed).forEach(([key, value]) => {
+    if (key !== 'cloud_name') body.append(key, value);
+  });
 
   let response;
   try {

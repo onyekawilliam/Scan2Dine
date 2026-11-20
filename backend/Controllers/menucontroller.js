@@ -2,6 +2,7 @@ const Category = require("../Models/categorymodel");
 const MenuItem = require("../Models/menumodel");
 const { isObjectId, fail, serverError, notFound } = require("../utils/http");
 const { isConfigured, createUploadSignature, isTrustedImageUrl, deleteImage } = require("../utils/cloudinary");
+const logger = require("../utils/logger");
 
 // Every query below is scoped by req.restaurant.id (taken from the verified token,
 // never from the request body or URL), so a restaurant can only touch its own data.
@@ -109,6 +110,17 @@ const getMenuItems = async (req, res) => {
 const categoryBelongsToRestaurant = (categoryId, restaurantId) =>
   Category.exists({ _id: categoryId, restaurant_id: restaurantId });
 
+// Deletes a photo from Cloudinary unless another of this restaurant's items still shows it.
+// Runs in the background: callers don't await it, and it never throws.
+const removeImageIfUnused = async (url, restaurantId) => {
+  try {
+    if (await MenuItem.exists({ restaurant_id: restaurantId, image_url: url })) return;
+    await deleteImage(url, restaurantId);
+  } catch (error) {
+    logger.warn(`Image clean-up skipped: ${error.message}`);
+  }
+};
+
 const invalidImage = (res) =>
   fail(res, 400, "INVALID_IMAGE", "That image was not uploaded through Scan2Dine. Please upload the photo again.");
 
@@ -147,19 +159,23 @@ const updateMenuItem = async (req, res) => {
     const changingImage = "image_url" in req.body;
     if (changingImage && !isTrustedImageUrl(req.body.image_url, req.restaurant.id)) return invalidImage(res);
 
-    // Remember the old photo so it can be removed from Cloudinary if it was replaced or cleared.
-    const before = changingImage
-      ? await MenuItem.findOne({ _id: req.params.id, restaurant_id: req.restaurant.id }).select("image_url")
-      : null;
-
-    const menuItem = await MenuItem.findOneAndUpdate(
+    // When the photo changes, ask for the document as it was *before* the update: that is the only
+    // atomic way to know which photo this edit replaced, even when two edits race.
+    const query = MenuItem.findOneAndUpdate(
       { _id: req.params.id, restaurant_id: req.restaurant.id },
       { $set: req.body },
-      { new: true, runValidators: true }
-    ).populate("category_id", "name");
-    if (!menuItem) return notFound(res, "Menu item");
+      { new: !changingImage, runValidators: true }
+    );
+    const result = await (changingImage ? query.select("image_url") : query.populate("category_id", "name"));
+    if (!result) return notFound(res, "Menu item");
 
-    if (before?.image_url && before.image_url !== menuItem.image_url) deleteImage(before.image_url);
+    let menuItem = result;
+    if (changingImage) {
+      if (result.image_url && result.image_url !== req.body.image_url) {
+        removeImageIfUnused(result.image_url, req.restaurant.id);
+      }
+      menuItem = await MenuItem.findById(result._id).populate("category_id", "name");
+    }
 
     res.json({ success: true, message: "Menu item updated successfully", data: menuItem });
   } catch (error) {
@@ -173,7 +189,7 @@ const deleteMenuItem = async (req, res) => {
     if (!isObjectId(req.params.id)) return notFound(res, "Menu item");
     const menuItem = await MenuItem.findOneAndDelete({ _id: req.params.id, restaurant_id: req.restaurant.id });
     if (!menuItem) return notFound(res, "Menu item");
-    if (menuItem.image_url) deleteImage(menuItem.image_url);
+    if (menuItem.image_url) removeImageIfUnused(menuItem.image_url, req.restaurant.id);
     res.json({ success: true, message: "Menu item deleted" });
   } catch (error) {
     serverError(res, error);
