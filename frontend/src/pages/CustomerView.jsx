@@ -1,13 +1,24 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import api from '../utils/api';
 import { photoUrl } from '../utils/cloudinary';
 import { money, errorMessage } from '../utils/format';
 import Logo from '../components/Logo';
+import { tableLabel } from '../utils/table';
 
 const MAX_QTY = 50;
 const categoryIdOf = (item) => (typeof item.category_id === 'object' ? item.category_id?._id : item.category_id);
+
+// Tag colours follow what the tag means to a guest: amber is a heads-up (heat), green is a
+// dietary "safe for me" signal, and everything else (Chef's Choice, New…) stays neutral.
+const WARNING_TAGS = /\b(spic\w*|hot|chil+i\w*)\b/i;
+const DIETARY_TAGS = /vegan|vegetarian|plant|gluten.?free|dairy.?free|nut.?free|halal|kosher|healthy|organic/i;
+const tagClass = (tag) => {
+  if (WARNING_TAGS.test(tag)) return 'badge-pending';
+  if (DIETARY_TAGS.test(tag)) return 'badge-ready';
+  return 'badge-neutral';
+};
 
 function Stepper({ qty, onChange, label }) {
   return (
@@ -26,6 +37,9 @@ function Stepper({ qty, onChange, label }) {
 const CustomerView = () => {
   const { restaurantId } = useParams();
   const navigate = useNavigate();
+  // Table QR codes link to /menu/<restaurant>?table=<n>, so the guest never has to type it.
+  const [searchParams] = useSearchParams();
+  const tableFromLink = (searchParams.get('table') || '').trim().slice(0, 20);
 
   const [restaurant, setRestaurant] = useState(null);
   const [categories, setCategories] = useState([]);
@@ -37,7 +51,8 @@ const CustomerView = () => {
   const [cart, setCart] = useState({}); // item id -> quantity
   const [isCartOpen, setIsCartOpen] = useState(false);
 
-  const [tableNumber, setTableNumber] = useState('');
+  const [tableNumber, setTableNumber] = useState(tableFromLink);
+  const [expanded, setExpanded] = useState({}); // item id -> full description shown
   const [customerName, setCustomerName] = useState('');
   const [note, setNote] = useState('');
   const [orderError, setOrderError] = useState('');
@@ -155,7 +170,10 @@ const CustomerView = () => {
     <div className="min-h-screen bg-slate-50 pb-28">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{restaurant.restaurant_name}</h1>
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{restaurant.restaurant_name}</h1>
+            {tableFromLink && <span className="badge badge-neutral mt-1.5 shrink-0">{tableLabel(tableFromLink)}</span>}
+          </div>
           {restaurant.description && <p className="mt-1.5 text-sm text-slate-600">{restaurant.description}</p>}
           {restaurant.address && <p className="mt-1 text-xs text-slate-400">{restaurant.address}</p>}
         </div>
@@ -206,11 +224,21 @@ const CustomerView = () => {
                           <h3 className="text-base font-semibold leading-snug text-slate-900">{item.name}</h3>
                           <span className="shrink-0 text-base font-semibold tabular-nums text-slate-900">{money(item.price)}</span>
                         </div>
-                        {item.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{item.description}</p>}
+                        {item.description && (
+                          // Tap to read the whole description; two lines are shown by default.
+                          <button
+                            type="button"
+                            onClick={() => setExpanded((prev) => ({ ...prev, [item._id]: !prev[item._id] }))}
+                            aria-expanded={!!expanded[item._id]}
+                            className="mt-1 text-left text-sm text-slate-500"
+                          >
+                            <span className={expanded[item._id] ? '' : 'line-clamp-2'}>{item.description}</span>
+                          </button>
+                        )}
 
                         {(item.dietary_tags?.length > 0 || item.allergens?.length > 0) && (
                           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            {item.dietary_tags?.map((tag) => <span key={tag} className="badge badge-ready">{tag}</span>)}
+                            {item.dietary_tags?.map((tag) => <span key={tag} className={`badge ${tagClass(tag)}`}>{tag}</span>)}
                             {item.allergens?.length > 0 && <span className="text-xs text-slate-500">Contains: {item.allergens.join(', ')}</span>}
                           </div>
                         )}

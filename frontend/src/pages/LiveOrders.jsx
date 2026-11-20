@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Check, ChefHat, Circle, Plus, Printer, X } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
@@ -67,6 +67,15 @@ function LiveOrders() {
   const [stats, setStats] = useState(null);
   const [categoryCount, setCategoryCount] = useState(null);
   const [busy, setBusy] = useState(false);
+  const detailRef = useRef(null);
+
+  // On phones the details sit below the list, so bring them into view when an order is picked.
+  const selectOrder = (id) => {
+    setSelectedId(id);
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+  };
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -179,7 +188,7 @@ function LiveOrders() {
                 <li key={order._id}>
                   <button
                     type="button"
-                    onClick={() => setSelectedId(order._id)}
+                    onClick={() => selectOrder(order._id)}
                     aria-pressed={selectedId === order._id}
                     className={`block w-full px-5 py-4 text-left transition-colors ${selectedId === order._id ? 'bg-primary-soft' : 'hover:bg-slate-50'}`}
                   >
@@ -203,7 +212,8 @@ function LiveOrders() {
         </section>
 
         {/* Order detail */}
-        <section className="card lg:col-span-3" aria-label="Order details">
+        {/* On phones the empty "select an order" panel is hidden: it would only add a blank card under the list. */}
+        <section ref={detailRef} className={`card scroll-mt-4 lg:col-span-3 ${selected ? '' : 'hidden lg:block'}`} aria-label="Order details">
           {selected ? (
             <div>
               <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">

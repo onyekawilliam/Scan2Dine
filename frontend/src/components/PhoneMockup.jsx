@@ -2,7 +2,7 @@ import React from 'react';
 
 // A picture of what guests see on their phone. Purely illustrative, so it is hidden from screen readers.
 const DISHES = [
-  { name: 'Grilled chicken bowl', price: '$14.50', desc: 'Rice, grilled chicken, greens and house sauce.', icon: '🍗' },
+  { name: 'Chicken bowl', price: '$14.50', desc: 'Rice, grilled chicken, greens and house sauce.', icon: '🍗' },
   { name: 'Garden salad', price: '$8.00', desc: 'Seasonal vegetables with a light dressing.', icon: '🥗' },
   { name: 'Chocolate cake', price: '$6.50', desc: 'Rich chocolate with a soft centre.', icon: '🍰' },
 ];

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, PieChart, Pie, Cell, Legend,
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell, Legend,
 } from 'recharts';
 import { BarChart3, Download } from 'lucide-react';
 import api from '../utils/api';
@@ -100,16 +100,18 @@ function Analytics() {
               <h2 id="rev-h" className="card-title">Revenue, last 7 days</h2>
               <div className="mt-4 h-72">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={revenueData} margin={{ top: 4, right: 8, left: -8, bottom: 0 }}>
+                  <BarChart data={revenueData} margin={{ top: 4, right: 8, left: -8, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                     <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} interval={0} />
                     <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} tickFormatter={(v) => `$${v}`} allowDecimals={false} />
                     <Tooltip
+                      cursor={{ fill: '#f1f5f9' }}
                       formatter={(value, name) => (name === 'revenue' ? [money(value), 'Revenue'] : [value, 'Orders'])}
                       contentStyle={{ borderRadius: 8, border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgb(0 0 0 / 0.08)', fontSize: 13 }}
                     />
-                    <Area type="monotone" dataKey="revenue" stroke="#4f46e5" strokeWidth={2} fill="#4f46e5" fillOpacity={0.08} isAnimationActive={false} />
-                  </AreaChart>
+                    {/* One bar per day: daily totals are separate values, so nothing is drawn between days. */}
+                    <Bar dataKey="revenue" fill="#4f46e5" radius={[4, 4, 0, 0]} maxBarSize={40} isAnimationActive={false} />
+                  </BarChart>
                 </ResponsiveContainer>
               </div>
             </section>
@@ -119,7 +121,7 @@ function Analytics() {
               <div className="mt-4 h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={85} paddingAngle={2} stroke="none" isAnimationActive={false}>
+                    <Pie data={pieData} dataKey="value" nameKey="name" innerRadius="58%" outerRadius="85%" paddingAngle={2} stroke="none" isAnimationActive={false}>
                       {pieData.map((entry) => <Cell key={entry.key} fill={STATUS_COLORS[entry.key] || '#94a3b8'} />)}
                     </Pie>
                     <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13 }} />
