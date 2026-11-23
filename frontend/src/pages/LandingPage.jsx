@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ArrowRight, BarChart3, ChefHat, ImagePlus, QrCode, ScanLine, Smartphone, UtensilsCrossed } from 'lucide-react';
+import { ArrowRight, BarChart3, ChefHat, ImagePlus, Menu, QrCode, ScanLine, Smartphone, UtensilsCrossed, X } from 'lucide-react';
 import PhoneMockup from '../components/PhoneMockup';
 import FeatureCard from '../components/FeatureCard';
 import Logo from '../components/Logo';
@@ -23,11 +23,40 @@ function LandingPage() {
   const location = useLocation();
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState('signin');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const headerRef = useRef(null);
+  const menuButtonRef = useRef(null);
 
   const openAuth = (mode) => {
     setAuthMode(mode);
     setIsAuthOpen(true);
   };
+
+  // While the mobile menu is open: Escape closes it and puts focus back on the menu button,
+  // a tap outside the header closes it, and widening to the desktop layout closes it.
+  useEffect(() => {
+    if (!isMobileMenuOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsMobileMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    const onPointerDown = (e) => {
+      if (!headerRef.current?.contains(e.target)) setIsMobileMenuOpen(false);
+    };
+    const desktop = window.matchMedia('(min-width: 768px)'); // Tailwind's md breakpoint
+    const onBreakpoint = (e) => e.matches && setIsMobileMenuOpen(false);
+
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    desktop.addEventListener('change', onBreakpoint);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+      desktop.removeEventListener('change', onBreakpoint);
+    };
+  }, [isMobileMenuOpen]);
 
   // Sent here by ProtectedRoute after visiting /dashboard while signed out.
   useEffect(() => {
@@ -36,7 +65,7 @@ function LandingPage() {
 
   return (
     <div className="min-h-screen bg-white">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+      <header ref={headerRef} className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
         <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6" aria-label="Main">
           <Logo wordmark />
           <div className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
@@ -44,9 +73,41 @@ function LandingPage() {
             <a href="#features" className="hover:text-slate-900">Features</a>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => openAuth('signin')} className="btn btn-ghost">Sign in</button>
+            <button type="button" onClick={() => openAuth('signin')} className="btn btn-ghost hidden md:inline-flex">Sign in</button>
             <button type="button" onClick={() => openAuth('signup')} className="btn btn-primary">Create account</button>
+            {/* One fixed name; aria-expanded tells screen readers whether the menu is open. */}
+            <button
+              ref={menuButtonRef}
+              type="button"
+              onClick={() => setIsMobileMenuOpen((open) => !open)}
+              className="btn btn-ghost !px-2.5 md:hidden"
+              aria-label="Menu"
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="mobile-navigation"
+            >
+              {isMobileMenuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+            </button>
           </div>
+        </nav>
+        {/* Drops down over the page instead of pushing it down, so opening or closing it never shifts the content. */}
+        <nav
+          id="mobile-navigation"
+          hidden={!isMobileMenuOpen}
+          className="absolute inset-x-0 top-full border-b border-slate-200 bg-white px-4 py-2 shadow-lg sm:px-6 md:hidden"
+          aria-label="Mobile"
+        >
+          <a href="#how" onClick={() => setIsMobileMenuOpen(false)} className="block rounded-lg px-3 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">How it works</a>
+          <a href="#features" onClick={() => setIsMobileMenuOpen(false)} className="block rounded-lg px-3 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Features</a>
+          <button
+            type="button"
+            onClick={() => {
+              setIsMobileMenuOpen(false);
+              openAuth('signin');
+            }}
+            className="block w-full rounded-lg px-3 py-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Sign in
+          </button>
         </nav>
       </header>
 
@@ -77,7 +138,7 @@ function LandingPage() {
         </section>
 
         {/* How it works */}
-        <section id="how" className="border-y border-slate-200 bg-slate-50 py-16 sm:py-20">
+        <section id="how" className="scroll-mt-16 border-y border-slate-200 bg-slate-50 py-16 sm:py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">How it works</h2>
             <p className="mt-2 max-w-2xl text-slate-600">From sign-up to your first order in three steps.</p>
@@ -97,7 +158,7 @@ function LandingPage() {
         </section>
 
         {/* Features */}
-        <section id="features" className="py-16 sm:py-20">
+        <section id="features" className="scroll-mt-16 py-16 sm:py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">What you get</h2>
             <p className="mt-2 max-w-2xl text-slate-600">Everything you need to take orders at the table, and nothing you do not.</p>
